@@ -1,0 +1,345 @@
+@startuml completo
+title Hamburgueria - Diagrama de classes (23 padrões GoF)
+
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 40
+skinparam ranksep 55
+hide empty members
+
+' ============================================================
+' NÚCLEO DE DOMÍNIO  (+ Composite, Decorator, Prototype)
+' ============================================================
+package dominio {
+  interface ItemPedido {
+    +getPreco(): double
+    +getDescricao(): String
+    +aceitar(v: VisitanteItem): void
+  }
+  class Lanche {
+    -nome: String
+    -preco: double
+  }
+  class Bebida
+  class Acompanhamento
+
+  class Combo <<Composite>> {
+    +adicionar(i: ItemPedido): Combo
+    +getItens(): List<ItemPedido>
+  }
+
+  abstract class AdicionalLanche <<Decorator>> {
+    #lanche: Lanche
+  }
+  class ComBacon
+  class ComCheddar
+  class ComOvo
+
+  class Pedido <<Originator/Context/Subject/Prototype>> {
+    +adicionarItem(i: ItemPedido): void
+    +getTotal(): double
+    +calcularTotal(e: EstrategiaPreco): double
+    +avancar(): void
+    +clonar(): Pedido
+    +salvar(): PedidoMemento
+    +aceitar(v: VisitanteItem): void
+  }
+  class Cliente {
+    -nome: String
+    -primeiraCompra: boolean
+  }
+  class Cozinha {
+    +preparar(p: Pedido): void
+  }
+  class Cardapio {
+    +adicionar(i: ItemPedido): void
+    +criarIterator(): IteradorCardapio
+  }
+}
+
+ItemPedido <|.. Lanche
+ItemPedido <|.. Bebida
+ItemPedido <|.. Acompanhamento
+ItemPedido <|.. Combo
+Lanche <|-- AdicionalLanche
+AdicionalLanche <|-- ComBacon
+AdicionalLanche <|-- ComCheddar
+AdicionalLanche <|-- ComOvo
+AdicionalLanche o--> "1" Lanche : embrulha
+Combo o--> "*" ItemPedido
+Pedido o--> "*" ItemPedido
+Pedido --> "1" Cliente
+Cliente --> "0..1" Pedido : pedidoFavorito
+Cardapio o--> "*" ItemPedido
+Cozinha ..> Pedido
+
+' ============================================================
+' SINGLETON
+' ============================================================
+package config {
+  class ConfiguracaoLoja <<Singleton>> {
+    -instancia: ConfiguracaoLoja {static}
+    -percentualDescontoHappyHour: double
+    +getInstancia(): ConfiguracaoLoja {static}
+  }
+}
+ConfiguracaoLoja --> ConfiguracaoLoja : instancia
+
+' ============================================================
+' CARDÁPIO  (Factory Method, Abstract Factory, Flyweight, Iterator)
+' ============================================================
+package cardapio {
+  enum TipoLanche
+  class LancheFactory <<Factory Method>> {
+    +criar(t: TipoLanche): Lanche
+  }
+
+  interface FabricaCombo <<Abstract Factory>> {
+    +criarLanche(): Lanche
+    +criarBebida(): Bebida
+    +criarAcompanhamento(): Acompanhamento
+    +montarCombo(nome: String): Combo
+  }
+  class FabricaComboInfantil
+  class FabricaComboGourmet
+
+  class Ingrediente <<Flyweight>> {
+    -nome: String {final}
+  }
+  class IngredienteFactory {
+    +obter(nome: String): Ingrediente
+  }
+
+  interface IteradorCardapio <<Iterator>> {
+    +temProximo(): boolean
+    +proximo(): ItemPedido
+  }
+}
+LancheFactory ..> TipoLanche
+LancheFactory ..> Lanche
+FabricaCombo <|.. FabricaComboInfantil
+FabricaCombo <|.. FabricaComboGourmet
+FabricaCombo ..> Combo : montarCombo
+IngredienteFactory o--> "*" Ingrediente : compartilha
+Cardapio ..> IteradorCardapio : cria
+
+' ============================================================
+' PEDIDO  (Builder, State, Observer, Memento)
+' ============================================================
+package pedido {
+  class PedidoBuilder <<Builder>> {
+    +paraCliente(c: Cliente): PedidoBuilder
+    +comLanche(l: Lanche): PedidoBuilder
+    +build(): Pedido
+  }
+
+  interface EstadoPedido <<State>> {
+    +avancar(p: Pedido): void
+    +getNome(): String
+  }
+  class EstadoRecebido
+  class EstadoEmPreparo
+  class EstadoPronto
+  class EstadoEntregue
+
+  interface ObservadorPedido <<Observer>> {
+    +atualizar(p: Pedido): void
+  }
+  class ObservadorCliente
+  class PainelCozinha
+
+  class PedidoMemento <<Memento>> {
+    +getItensSalvos(): List<ItemPedido>
+  }
+  class Historico <<Caretaker>> {
+    +salvar(m: PedidoMemento): void
+    +desfazer(): PedidoMemento
+  }
+}
+PedidoBuilder ..> Pedido : build
+EstadoPedido <|.. EstadoRecebido
+EstadoPedido <|.. EstadoEmPreparo
+EstadoPedido <|.. EstadoPronto
+EstadoPedido <|.. EstadoEntregue
+EstadoRecebido ..> EstadoEmPreparo
+EstadoEmPreparo ..> EstadoPronto
+EstadoPronto ..> EstadoEntregue
+Pedido o--> "1" EstadoPedido : estado
+ObservadorPedido <|.. ObservadorCliente
+ObservadorPedido <|.. PainelCozinha
+Pedido o--> "*" ObservadorPedido : observadores
+Pedido ..> PedidoMemento
+Historico o--> "*" PedidoMemento
+
+' ============================================================
+' PREÇO  (Strategy, Interpreter, Chain of Responsibility)
+' ============================================================
+package preco {
+  interface EstrategiaPreco <<Strategy>> {
+    +calcular(p: Pedido): double
+  }
+  class PrecoNormal
+  class PrecoHappyHour
+  class PrecoComCupom
+
+  interface ExpressaoCupom <<Interpreter>> {
+    +interpretar(c: ContextoCupom): boolean
+  }
+  class ValorMaiorQue
+  class PrimeiraCompra
+  class E
+  class Ou
+  class ContextoCupom {
+    -valorPedido: double
+    -primeiraCompra: boolean
+  }
+
+  abstract class AprovadorDesconto <<Chain>> {
+    #proximo: AprovadorDesconto
+    +encadear(p: AprovadorDesconto): AprovadorDesconto
+    +aprovar(percentual: double): String
+  }
+  class Atendente
+  class Gerente
+  class Dono
+}
+EstrategiaPreco <|.. PrecoNormal
+EstrategiaPreco <|.. PrecoHappyHour
+EstrategiaPreco <|.. PrecoComCupom
+Pedido ..> EstrategiaPreco : calcularTotal
+PrecoHappyHour ..> ConfiguracaoLoja
+ExpressaoCupom <|.. ValorMaiorQue
+ExpressaoCupom <|.. PrimeiraCompra
+ExpressaoCupom <|.. E
+ExpressaoCupom <|.. Ou
+E o--> "2" ExpressaoCupom
+Ou o--> "2" ExpressaoCupom
+ExpressaoCupom ..> ContextoCupom
+PrecoComCupom o--> "1" ExpressaoCupom : regra
+AprovadorDesconto <|-- Atendente
+AprovadorDesconto <|-- Gerente
+AprovadorDesconto <|-- Dono
+AprovadorDesconto --> "0..1" AprovadorDesconto : proximo
+
+' ============================================================
+' PAGAMENTO  (Adapter)
+' ============================================================
+package pagamento {
+  interface IPagamento {
+    +pagar(valor: double): boolean
+  }
+  class PagamentoPixAdapter <<Adapter>>
+  class GatewayPixExterno <<adaptee>> {
+    +cobrar(centavos: long, chave: String): String
+  }
+}
+IPagamento <|.. PagamentoPixAdapter
+PagamentoPixAdapter o--> "1" GatewayPixExterno : adapta
+
+' ============================================================
+' COZINHA  (Facade, Proxy, Command, Template Method)
+' ============================================================
+package cozinha {
+  interface IEstoque {
+    +temDisponibilidade(item: String): boolean
+  }
+  class EstoqueReal
+  class EstoqueProxy <<Proxy>>
+
+  class AtendimentoFacade <<Facade>> {
+    +realizarPedido(p: Pedido): boolean
+  }
+
+  interface ComandoCozinha <<Command>> {
+    +executar(): void
+    +desfazer(): void
+  }
+  class PrepararLancheCommand
+  class CancelarPedidoCommand
+  class FilaCozinha <<Invoker>> {
+    +enfileirar(c: ComandoCozinha): void
+    +processar(): void
+    +desfazerUltimo(): void
+  }
+
+  abstract class PreparoLanche <<Template Method>> {
+    +preparar(): List<String> {final}
+    #grelhar(): String {abstract}
+  }
+  class PreparoXBacon
+  class PreparoXVeggie
+}
+IEstoque <|.. EstoqueReal
+IEstoque <|.. EstoqueProxy
+EstoqueProxy o--> "1" EstoqueReal
+AtendimentoFacade ..> IEstoque
+AtendimentoFacade ..> IPagamento
+AtendimentoFacade ..> FilaCozinha
+AtendimentoFacade ..> Cozinha
+ComandoCozinha <|.. PrepararLancheCommand
+ComandoCozinha <|.. CancelarPedidoCommand
+FilaCozinha o--> "*" ComandoCozinha
+PrepararLancheCommand ..> Pedido
+CancelarPedidoCommand ..> Pedido
+PreparoLanche <|-- PreparoXBacon
+PreparoLanche <|-- PreparoXVeggie
+
+' ============================================================
+' ENTREGA  (Bridge, Mediator)
+' ============================================================
+package entrega {
+  abstract class CanalPedido <<Bridge Abstraction>> {
+    #formaEntrega: FormaEntrega
+    +processar(): String
+  }
+  class CanalDelivery
+  class CanalBalcao
+  interface FormaEntrega <<Bridge Implementor>> {
+    +entregar(): String
+  }
+  class EntregaMotoboy
+  class EntregaRetirada
+
+  class CentralPedidos <<Mediator>> {
+    +distribuirPedido(p: Pedido): void
+  }
+  class AtendenteSalao
+  class EquipeCozinha
+  class Entregador
+}
+CanalPedido <|-- CanalDelivery
+CanalPedido <|-- CanalBalcao
+FormaEntrega <|.. EntregaMotoboy
+FormaEntrega <|.. EntregaRetirada
+CanalPedido o--> "1" FormaEntrega : bridge
+AtendenteSalao --> "1" CentralPedidos
+CentralPedidos --> "0..1" EquipeCozinha
+CentralPedidos --> "0..1" Entregador
+CentralPedidos ..> Pedido
+
+' ============================================================
+' RELATÓRIO  (Visitor)
+' ============================================================
+package relatorio {
+  interface VisitanteItem <<Visitor>> {
+    +visitarLanche(l: Lanche): void
+    +visitarBebida(b: Bebida): void
+    +visitarAcompanhamento(a: Acompanhamento): void
+    +visitarCombo(c: Combo): void
+  }
+  class VisitorCalorias
+  class VisitorTotalFiscal
+}
+VisitanteItem <|.. VisitorCalorias
+VisitanteItem <|.. VisitorTotalFiscal
+Pedido ..> VisitanteItem : aceitar
+
+note as N1
+  ILHAS (auto-contidas — não referenciam o núcleo
+  no grafo estático; conectam-se ao Pedido apenas
+  em tempo de execução, no fluxo da Demonstracao):
+  Bridge (entrega), Template Method (PreparoLanche),
+  Flyweight (Ingrediente), Chain (AprovadorDesconto).
+end note
+
+@enduml
